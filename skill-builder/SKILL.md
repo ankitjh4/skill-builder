@@ -672,3 +672,194 @@ When someone asks you to create a skill:
 9. **Iterate**: Refine based on testing
 
 Remember: A skill should be focused, not comprehensive. Start with one use case and expand later.
+
+## Advanced: Iterative Skill Development
+
+This section provides a structured approach to creating and improving skills through iteration, based on Anthropic's skill-creator methodology.
+
+### The Core Loop
+
+The skill development process follows this cycle:
+
+1. **Draft** - Write initial skill based on user requirements
+2. **Test** - Run test prompts with the skill
+3. **Review** - Have user evaluate outputs qualitatively
+4. **Improve** - Refine based on feedback
+5. **Repeat** - Continue until satisfied
+
+### Step 1: Capture Intent
+
+Start by understanding what the user wants:
+
+1. What should this skill enable Claude to do?
+2. When should this skill trigger? (what user phrases/contexts)
+3. What's the expected output format?
+4. Should we set up test cases to verify the skill works?
+
+**Key principle:** Skills with objectively verifiable outputs (file transforms, data extraction, code generation, fixed workflow steps) benefit from test cases. Skills with subjective outputs (writing style, art) often don't need them.
+
+### Step 2: Interview and Research
+
+Proactively ask questions about:
+- Edge cases
+- Input/output formats
+- Example files
+- Success criteria
+- Dependencies
+
+### Step 3: Write Test Cases
+
+After writing the skill draft, create 2-3 realistic test prompts — the kind of thing a real user would actually say.
+
+Save test cases to `evals/evals.json`:
+```json
+{
+  "skill_name": "example-skill",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "User's task prompt",
+      "expected_output": "Description of expected result",
+      "files": []
+    }
+  ]
+}
+```
+
+### Step 4: Running Test Cases
+
+For each test case, spawn two subagents:
+- **With-skill run**: The skill path pointing to your skill
+- **Baseline run**: No skill at all (for new skills) or the old version (for improvements)
+
+Organize results in iteration folders:
+```
+workspace/
+└── iteration-1/
+    ├── eval-0/
+    │   ├── with_skill/outputs/
+    │   └── without_skill/outputs/
+    └── eval_metadata.json
+```
+
+### Step 5: User Review Loop
+
+Present results to the user for qualitative feedback. Focus on:
+- Does the output match expectations?
+- Are there any corrections needed?
+- What's working well?
+
+After receiving feedback, generalize from it — don't overfit to specific examples. The skill should work for many different prompts, not just your test cases.
+
+### Step 6: Description Optimization
+
+The description field in SKILL.md frontmatter is the primary mechanism that determines whether Claude invokes a skill.
+
+#### How Skill Triggering Works
+
+Skills appear in Claude's `available_skills` list with their name + description. Claude decides whether to consult a skill based on that description.
+
+**Important:** Claude only consults skills for tasks it can't easily handle on its own. Simple, one-step queries may not trigger a skill even if the description matches, because Claude can handle them directly with basic tools.
+
+This means eval queries should be substantive enough that Claude would actually benefit from consulting a skill.
+
+#### Creating Trigger Eval Queries
+
+Create 20 eval queries — a mix of should-trigger and should-not-trigger:
+
+**Should-trigger (8-10):**
+- Different phrasings of the same intent
+- Some formal, some casual
+- Cases where user doesn't explicitly name the skill
+- Uncommon use cases
+- Cases where this skill competes with another but should win
+
+**Should-not-trigger (8-10):**
+- Near-misses: queries that share keywords but actually need something different
+- Adjacent domains
+- Ambiguous phrasing where naive keyword match would trigger but shouldn't
+
+**Bad examples:**
+- `"Format this data"` — too simple
+- `"Extract text from PDF"` — too obvious
+
+**Good examples:**
+- `"ok so my boss just sent me this xlsx file (its in my downloads, called something like 'Q4 sales final FINAL v2.xlsx') and she wants me to add a column that shows the profit margin as a percentage"`
+
+Include concrete details: file paths, personal context, column names, company names, URLs.
+
+### Step 7: Improving the Skill
+
+When refining based on feedback:
+
+1. **Generalize from the feedback** — don't overfit to specific examples
+2. **Keep the prompt lean** — remove things that aren't pulling their weight
+3. **Explain the why** — try to explain the reasoning behind instructions
+4. **Look for repeated work** — if all test cases did similar things, bundle that into scripts/
+
+### Writing Style Guidelines
+
+From the Anthropic skill-creator:
+
+> Try to explain to the model why things are important in lieu of heavy-handed musty MUSTs. Use theory of mind and try to make the skill general and not super-narrow to specific examples.
+
+- Avoid overuse of "MUST" or "NEVER" — these are yellow flags
+- Use imperative form in instructions
+- Include examples formatted like:
+```markdown
+**Example 1:**
+Input: Added user authentication with JWT tokens
+Output: feat(auth): implement JWT-based authentication
+```
+
+### Quality Indicators
+
+**Undertriggering signals:**
+- Skill doesn't load when it should
+- Users manually enabling it
+
+**Overtriggering signals:**
+- Skill loads for irrelevant queries
+- Users disabling it
+
+**Execution issues:**
+- Inconsistent results
+- API call failures
+- User corrections needed
+
+---
+
+## Additional Patterns
+
+### Pattern: Multi-Domain Support
+
+When a skill supports multiple domains/frameworks, organize by variant:
+```
+cloud-deploy/
+├── SKILL.md (workflow + selection)
+└── references/
+    ├── aws.md
+    ├── gcp.md
+    └── azure.md
+```
+
+Claude reads only the relevant reference file based on context.
+
+### Pattern: Progressive Disclosure for Large Skills
+
+If SKILL.md approaches 500 lines, add an additional layer of hierarchy:
+- Keep core workflow in SKILL.md
+- Move detailed documentation to references/
+- Include clear pointers about where to go next
+
+### Pattern: Bundling Common Scripts
+
+Read transcripts from test runs and notice if subagents all wrote similar helper scripts. If so, write it once, put it in `scripts/`, and tell the skill to use it. This saves every future invocation from reinventing the wheel.
+
+---
+
+## Reference
+
+- Agent Skills Spec: https://agentskills.io/specification
+- Anthropic Skills Repo: https://github.com/anthropics/skills
+- Official Documentation: https://docs.anthropic.com/en/docs/agentic-skills
